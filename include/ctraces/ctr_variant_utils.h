@@ -235,6 +235,25 @@ static inline int unpack_cfl_variant_read_tag(mpack_reader_t *reader,
     return 0;
 }
 
+/*
+ * A string or binary payload can never be longer than the input that is left
+ * in the reader, checking this before allocating keeps the buffer size tied to
+ * the size of the input instead of the announced length. A reader with a fill
+ * function can still receive more data, so the check only applies to readers
+ * that hold the complete input.
+ */
+static inline int unpack_cfl_variant_check_length(mpack_reader_t *reader,
+                                                  size_t length)
+{
+    if (reader->fill == NULL && length > mpack_reader_remaining(reader, NULL)) {
+        mpack_reader_flag_error(reader, mpack_error_invalid);
+
+        return -1;
+    }
+
+    return 0;
+}
+
 static inline int unpack_cfl_array_depth(mpack_reader_t *reader,
                                          struct cfl_array **result_array,
                                          size_t depth)
@@ -365,6 +384,12 @@ static inline int unpack_cfl_kvlist_depth(mpack_reader_t *reader,
             break;
         }
 
+        if (unpack_cfl_variant_check_length(reader, key_length) != 0) {
+            result = -6;
+
+            break;
+        }
+
         key_name = malloc(key_length + 1);
         if (key_name == NULL) {
             result = -3;
@@ -443,6 +468,10 @@ static inline int unpack_cfl_variant_string(mpack_reader_t *reader,
 
     value_length = mpack_tag_str_length(&tag);
 
+    if (unpack_cfl_variant_check_length(reader, value_length) != 0) {
+        return -4;
+    }
+
     value_data = cfl_sds_create_size(value_length + 1);
 
     if (value_data == NULL) {
@@ -489,6 +518,10 @@ static inline int unpack_cfl_variant_binary(mpack_reader_t *reader,
     }
 
     value_length = mpack_tag_bin_length(&tag);
+
+    if (unpack_cfl_variant_check_length(reader, value_length) != 0) {
+        return -4;
+    }
 
     value_data = cfl_sds_create_size(value_length);
 
