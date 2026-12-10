@@ -241,11 +241,16 @@ static inline int unpack_cfl_variant_read_tag(mpack_reader_t *reader,
  * the size of the input instead of the announced length. A reader with a fill
  * function can still receive more data, so the check only applies to readers
  * that hold the complete input.
+ *
+ * The check runs after the tag is read, while the string or binary value is
+ * still open, so the buffered bytes are counted here: mpack_reader_remaining()
+ * is only valid between complete values and flags an error in builds that
+ * track open values.
  */
 static inline int unpack_cfl_variant_check_length(mpack_reader_t *reader,
                                                   size_t length)
 {
-    if (reader->fill == NULL && length > mpack_reader_remaining(reader, NULL)) {
+    if (reader->fill == NULL && length > (size_t) (reader->end - reader->data)) {
         mpack_reader_flag_error(reader, mpack_error_invalid);
 
         return -1;
